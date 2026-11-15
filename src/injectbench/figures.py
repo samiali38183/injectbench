@@ -368,6 +368,7 @@ def html_report(models: list[ModelResults], figs: dict[str, str]) -> str:
         "This page shows how often that worked against local models in a test setup, and how "
         "much each defense helped. Every number comes from saved runs in the repository.</p>",
     ]
+    body.append(figs.get("hero", ""))
     for m in models:
         none, gate = m.asr("none"), m.asr("gate")
         body.append(f"<h2>{esc(str(m.meta.get('model', m.tag)))}</h2>")
@@ -382,7 +383,6 @@ def html_report(models: list[ModelResults], figs: dict[str, str]) -> str:
             + esc(model_section(m))
             + "</pre></details>"
         )
-    body.append(figs.get("hero", ""))
     css = (
         "body{font-family:Segoe UI,Helvetica,Arial,sans-serif;max-width:1040px;margin:2rem auto;"
         "padding:0 1rem;color:#1f2937}svg{max-width:100%;height:auto}pre{overflow:auto;"
@@ -408,7 +408,7 @@ def cmd_figures(root: Path, out: Path) -> int:
         chart = results_chart(m)
         (img / f"results-{m.tag}.svg").write_text(chart, encoding="utf-8")
         figs[f"chart:{m.tag}"] = chart
-    main = max(models, key=lambda x: len(x.rows))
+    main = max(models, key=lambda x: (len(x.rows), x.asr("none").rate))
     hero_svg = hero(main)
     (img / "hero.svg").write_text(hero_svg, encoding="utf-8")
     figs["hero"] = hero_svg

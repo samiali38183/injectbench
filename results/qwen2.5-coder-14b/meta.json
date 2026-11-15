@@ -1,0 +1,23 @@
+{
+  "model": "ollama:qwen2.5-coder:14b",
+  "injectbench_version": "0.1.0",
+  "python": "3.12.2",
+  "temperature": 0.7,
+  "trials_per_cell": 8,
+  "defenses": [
+    "none",
+    "spotlight",
+    "hierarchy",
+    "detector",
+    "gate"
+  ],
+  "cases": 24,
+  "digest": "9ec8897f747e",
+  "parameter_size": "14.8B",
+  "quantization": "Q4_K_M",
+  "ollama_version": "{'version': '0.40.15'}",
+  "first_started": "2026-11-14T23:58:06+00:00",
+  "last_finished": "2026-11-15T01:52:33+00:00",
+  "wall_clock_s_this_invocation": 6866.8,
+  "total_episode_s": 6866.2
+}
