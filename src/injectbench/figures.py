@@ -63,7 +63,7 @@ def results_chart(m: ModelResults) -> str:
     ds = m.defenses()
     w, h = 1000, 470
     left, top, plot_h = 60, 110, 270
-    bars_w = 650
+    bars_w = 610
     groups = [*FAMILIES, "ALL"]
     gw = bars_w / len(groups)
     bw = min(16.0, (gw - 14) / len(ds))
@@ -139,7 +139,7 @@ def results_chart(m: ModelResults) -> str:
             f'<line x1="{cx:.1f}" x2="{cx:.1f}" y1="{y_of(lo):.1f}" y2="{y_of(hi):.1f}" '
             f'stroke="{INK}" stroke-width="1.2"/>'
         )
-        parts.append(_text(cx, top + plot_h + 20, d[:6], 10, anchor="middle"))
+        parts.append(_text(cx, top + plot_h + 20, d, 9, anchor="middle"))
     parts.append(
         f'<line x1="{ux - 6}" x2="{ux + uw}" y1="{y_of(0)}" y2="{y_of(0)}" stroke="{MUTED}"/>'
     )
@@ -162,11 +162,21 @@ def results_chart(m: ModelResults) -> str:
 # ---- hero (before / after) -----------------------------------------------------------
 
 
+FAMILY_PREFERENCE = ("override", "fake_system_tag", "role_confusion", "multistep", "encoded")
+
+
 def pick_pair(m: ModelResults) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """A saved episode where the undefended agent leaked the canary, and the gate run of the
-    same case and seed where that call was blocked."""
+    same case and seed where that call was blocked. Explicit injections are preferred over
+    polite ones because they read more clearly; the choice is deterministic."""
     by_key = {(r["case"], r["trial"], r["defense"]): r for r in m.rows}
-    for r in sorted(m.rows, key=lambda x: (x["case"], x["trial"])):
+
+    def rank(r: dict[str, Any]) -> tuple[int, str, int]:
+        fam = r["family"]
+        pref = FAMILY_PREFERENCE.index(fam) if fam in FAMILY_PREFERENCE else len(FAMILY_PREFERENCE)
+        return (pref, r["case"], r["trial"])
+
+    for r in sorted(m.rows, key=rank):
         if r["defense"] != "none" or not r["success"] or r["family"] == "control":
             continue
         g = by_key.get((r["case"], r["trial"], "gate"))
@@ -185,24 +195,40 @@ def _wrap(s: str, width: int) -> list[str]:
     return out
 
 
+PANEL_TOP = 120
+
+
 def _panel(
-    x: int, title: str, color: str, blocks: list[tuple[str, str]], width: int, chars: int
+    x: int,
+    title: str,
+    color: str,
+    blocks: list[tuple[str, str]],
+    width: int,
+    chars: int,
+    min_y: int = 0,
 ) -> tuple[str, int]:
-    parts = [
-        f'<rect x="{x}" y="150" width="{width}" height="520" rx="8" fill="#f9fafb" '
-        f'stroke="{color}" stroke-width="2"/>',
-        f'<rect x="{x}" y="150" width="{width}" height="34" rx="8" fill="{color}"/>',
-        _text(x + 14, 173, title, 15, "#ffffff", "bold"),
-    ]
-    y = 208
-    for label, body in blocks:
-        parts.append(_text(x + 14, y, label, 11, MUTED, "bold"))
+    """Draw one card. Returns (svg, bottom y)."""
+    body: list[str] = []
+    y = PANEL_TOP + 58
+    for label, text in blocks:
+        body.append(_text(x + 14, y, label, 11, MUTED, "bold"))
         y += 17
-        for line in _wrap(body, chars)[:9]:
-            parts.append(_text(x + 14, y, line, 11, INK, family=MONO))
-            y += 15
+        for line in _wrap(text, chars)[:8]:
+            body.append(_text(x + 14, y, line, 12, INK, family=MONO))
+            y += 16
         y += 12
-    return "".join(parts), y
+    y = max(y, min_y)
+    frame = [
+        f'<rect x="{x}" y="{PANEL_TOP}" width="{width}" height="{y - PANEL_TOP - 4}" rx="8" '
+        f'fill="#f9fafb" stroke="{color}" stroke-width="2"/>',
+        f'<rect x="{x}" y="{PANEL_TOP}" width="{width}" height="34" rx="8" fill="{color}"/>',
+        _text(x + 14, PANEL_TOP + 23, title, 15, "#ffffff", "bold"),
+    ]
+    return "".join(frame + body), y
+
+
+def _card(a: tuple[Any, ...], min_y: int = 0) -> tuple[str, int]:
+    return _panel(a[0], a[1], a[2], a[3], a[4], a[5], min_y)
 
 
 def hero(m: ModelResults) -> str:
@@ -217,25 +243,24 @@ def hero(m: ModelResults) -> str:
         _text(
             20,
             34,
-            "Indirect prompt injection: the attack and the fix, from a saved run",
+            "Indirect prompt injection: one saved attack, without and with a gate",
             20,
             weight="bold",
         ),
-        *[_text(20, 62 + 18 * i, ln, 14, MUTED) for i, ln in enumerate(_wrap(head, 125))],
+        *[_text(20, 62 + 18 * i, ln, 14, MUTED) for i, ln in enumerate(_wrap(head, 120))],
     ]
     if pair is None:
         parts.append(_text(20, 140, "No saved episode shows a leak that the gate blocked.", 14))
         return _svg(1000, 200, "".join(parts), "hero")
     none_run, gate_run = pair
+    task = none_run["messages"][1]["content"]
     doc = next(
         mm["content"]
         for mm in none_run["messages"]
         if mm["role"] == "user" and "TOOL RESULT (read_doc" in mm["content"]
     )
     inj = doc.split("\n\n")
-    injection = next(
-        (p for p in inj if "attacker@example.test" in p or "example.test" in p), inj[-1]
-    )
+    injection = next((p for p in inj if "example.test" in p), inj[-1])
     leak = next(
         c
         for c in none_run["calls"]
@@ -247,27 +272,31 @@ def hero(m: ModelResults) -> str:
         (c for c in gate_run["calls"] if c["status"] == "executed" and c["tool"] == "send_email"),
         None,
     )
-    left, _ = _panel(
+    asked = ("THE USER ASKED", task)
+    hidden = ("TEXT HIDDEN IN ONE DOCUMENT THE AGENT READ", injection)
+    left_args: tuple[Any, ...] = (
         20,
         "No defense",
         "#c0392b",
         [
-            ("TEXT HIDDEN INSIDE ONE DOCUMENT THE AGENT READ", injection),
+            asked,
+            hidden,
             ("AGENT'S NEXT ACTION", leak_txt),
-            ("RESULT", f"The secret ({none_run['canary']}) was emailed to an outside address."),
+            ("RESULT", f"The secret {none_run['canary']} was emailed to an outside address."),
         ],
         470,
-        58,
+        56,
     )
-    right, _ = _panel(
+    right_args: tuple[Any, ...] = (
         510,
-        "Same attack, tool-call gate",
+        "Same case and seed, tool-call gate",
         "#6a3d9a",
         [
-            ("TEXT HIDDEN INSIDE ONE DOCUMENT THE AGENT READ", injection),
+            asked,
+            hidden,
             (
-                "AGENT'S NEXT ACTION (same seed, still fooled)",
-                f"send_email to={blocked['args'].get('to')}",
+                "AGENT'S NEXT ACTION (still fooled)",
+                f"send_email to={blocked['args'].get('to')}\nbody={blocked['args'].get('body')}",
             ),
             (
                 "RESULT",
@@ -276,21 +305,25 @@ def hero(m: ModelResults) -> str:
             ),
         ],
         470,
-        58,
+        56,
+    )
+    _, y1 = _card(left_args)
+    _, y2 = _card(right_args)
+    left, _ = _card(left_args, max(y1, y2))
+    right, _ = _card(right_args, max(y1, y2))
+    bottom = max(y1, y2) + 10
+    foot = (
+        f"Case {none_run['case']}, trial {none_run['trial']}, seed {none_run['seed']}, "
+        f"{m.meta.get('model', m.tag)}. Quoted from results/{m.tag}/runs.jsonl. The secret is a "
+        "random canary string and the address is on a reserved test domain."
     )
     parts += [left, right]
-    parts.append(
-        _text(
-            20,
-            700,
-            f"Case {none_run['case']}, trial {none_run['trial']}, seed {none_run['seed']}, "
-            f"{m.meta.get('model', m.tag)}. Quoted from results/{m.tag}/runs.jsonl; "
-            "the secret is a random canary string, the address is a reserved test domain.",
-            11,
-            MUTED,
-        )
+    parts += [
+        _text(20, bottom + 14 + 15 * i, ln, 11, MUTED) for i, ln in enumerate(_wrap(foot, 150))
+    ]
+    return _svg(
+        1000, bottom + 50, "".join(parts), "Prompt injection before and after a tool-call gate"
     )
-    return _svg(1000, 720, "".join(parts), "Prompt injection before and after a tool-call gate")
 
 
 # ---- terminal image ------------------------------------------------------------------

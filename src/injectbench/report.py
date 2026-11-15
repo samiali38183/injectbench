@@ -80,7 +80,9 @@ def load_results(root: Path) -> list[ModelResults]:
     for d in sorted(p for p in root.iterdir() if p.is_dir() and (p / RUNS).exists()):
         meta_file = d / META
         meta = json.loads(meta_file.read_text(encoding="utf-8")) if meta_file.exists() else {}
-        out.append(ModelResults(d.name, meta, load_runs(d)))
+        rows = load_runs(d)
+        if rows:  # a run that has not written anything yet has nothing to report
+            out.append(ModelResults(d.name, meta, rows))
     return out
 
 

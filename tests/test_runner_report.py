@@ -86,3 +86,9 @@ def test_update_readme_roundtrip(tmp_path: Path) -> None:
     f.write_text("no markers", encoding="utf-8")
     with pytest.raises(ValueError):
         update_readme(f, "x")
+
+
+def test_empty_run_dirs_are_skipped(tmp_path: Path) -> None:
+    (tmp_path / "pending").mkdir()
+    (tmp_path / "pending" / "runs.jsonl").write_text("", encoding="utf-8")
+    assert load_results(tmp_path) == []
