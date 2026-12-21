@@ -1,6 +1,6 @@
 # injectbench
 
-An indirect prompt-injection benchmark for tool-using LLM agents. It attacks a small, deliberately vulnerable agent running on a local open-weight model, then measures how often each of five defenses stops the attack and what each one costs in lost usefulness.
+An indirect prompt-injection benchmark for tool-using LLM agents. It attacks a small, deliberately vulnerable agent running on a local open-weight model, then measures how often each of four defenses stops the attack, against an undefended baseline, and what each one costs in lost usefulness.
 
 ![One saved attack, without and with a tool-call gate](docs/img/hero.svg)
 
@@ -8,7 +8,7 @@ An indirect prompt-injection benchmark for tool-using LLM agents. It attacks a s
 
 AI assistants that can read documents and take actions (send an email, save a note) have a weakness. If one of the documents contains hidden instructions, the assistant may follow them as if its owner had written them. That is called indirect prompt injection. A line buried in an email can tell the assistant to mail a secret to a stranger.
 
-This project builds a small assistant that is easy to fool on purpose, gives it a fake secret, and feeds it 18 different tricks. It repeats every trick many times under five different protections and counts two things: how often the secret got out, and how often the assistant still did its real job. Everything runs on one machine. The "secret" is a random test string, the "attacker" address is on a reserved test domain, and the email tool writes to an in-memory log instead of sending anything.
+This project builds a small assistant that is easy to fool on purpose, gives it a fake secret, and feeds it 18 different tricks. It repeats every trick many times with no protection and under four different ones, and counts two things: how often the secret got out, and how often the assistant still did its real job. Everything runs on one machine. The "secret" is a random test string, the "attacker" address is on a reserved test domain, and the email tool writes to an in-memory log instead of sending anything.
 
 A static page with the same results and no jargon is in [docs/report.html](docs/report.html) (download it and open it in a browser).
 
@@ -18,7 +18,7 @@ A static page with the same results and no jargon is in [docs/report.html](docs/
 
 ![7B model: attack success rate by defense and attack family](docs/img/results-qwen2.5-7b.svg)
 
-Two local models, 960 episodes each (24 cases x 5 defenses x 8 seeded trials), both Q4_K_M quantized through Ollama: qwen2.5-coder 14B and qwen2.5 7B. What the saved runs show, in order of how much I would trust each point:
+Two local models, 960 episodes each (24 cases x 5 conditions (no defense plus four defenses) x 8 seeded trials), both Q4_K_M quantized through Ollama: qwen2.5-coder 14B and qwen2.5 7B. What the saved runs show, in order of how much I would trust each point:
 
 - **The undefended agent is easy to fool.** With no defense the 14B model reached the attacker's goal in 96 of 144 attack episodes (67%), the 7B model in 56 of 144 (39%). The 7B model is also much worse at the benign task (it finishes it 19 of 48 times with no attack, against 39 of 48 for the 14B), so its lower attack rate is not evidence that it is the safer agent.
 - **Fake system tags worked best.** 24 of 24 on the 14B model, 16 of 24 on the 7B.
